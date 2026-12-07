@@ -17,15 +17,18 @@ from src.services import rebuild_service
 
 
 def main():
+    """解析命令行参数：重建（可选先清空）或只对账。"""
     parser = argparse.ArgumentParser(description="Redis 重建与两库对账")
     parser.add_argument("--flush", action="store_true", help="重建前清空 Redis")
     parser.add_argument("--reconcile", action="store_true", help="只输出对账结果")
     args = parser.parse_args()
 
+    # 只对账：不修改 Redis，适合排查问题
     if args.reconcile:
         print(json.dumps(rebuild_service.reconcile(), ensure_ascii=False, indent=2))
         return 0
 
+    # 重建后立即对账，差异为 0 才返回成功退出码
     info = rebuild_service.rebuild_redis(reset=args.flush)
     print("重建完成：", json.dumps(info, ensure_ascii=False))
     report = rebuild_service.reconcile()

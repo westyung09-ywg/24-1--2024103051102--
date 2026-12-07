@@ -11,12 +11,15 @@ except ImportError:  # pragma: no cover
 
 
 def _env_int(name: str, default: int) -> int:
+    """读取整数环境变量；未配置时使用默认值。"""
     return int(os.getenv(name, str(default)))
 
 
 class Config:
+    # Flask 会话密钥（本项目登录态实际由 Redis 令牌维护）
     SECRET_KEY = os.getenv("SECRET_KEY", "dev-only-secret-change-me")
 
+    # MySQL 冷区配置
     MYSQL_HOST = os.getenv("MYSQL_HOST", "127.0.0.1")
     MYSQL_PORT = _env_int("MYSQL_PORT", 3306)
     MYSQL_USER = os.getenv("MYSQL_USER", "root")
@@ -24,10 +27,12 @@ class Config:
     MYSQL_DATABASE = os.getenv("MYSQL_DATABASE", "chatroom")
     MYSQL_CHARSET = os.getenv("MYSQL_CHARSET", "utf8mb4")
 
+    # Redis 热区配置
     REDIS_HOST = os.getenv("REDIS_HOST", "127.0.0.1")
     REDIS_PORT = _env_int("REDIS_PORT", 6379)
     REDIS_DB = _env_int("REDIS_DB", 0)
 
+    # 业务参数：会话 30 分钟、热窗 200 条、首屏 20 条、同内容限流 120 秒
     SESSION_TTL_SECONDS = _env_int("SESSION_TTL_SECONDS", 1800)
     HOT_WINDOW_SIZE = _env_int("HOT_WINDOW_SIZE", 200)
     FIRST_SCREEN_SIZE = _env_int("FIRST_SCREEN_SIZE", 20)

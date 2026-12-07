@@ -36,10 +36,12 @@ RESULTS = []
 
 
 def new_nick(prefix: str) -> str:
+    """生成带随机后缀的测试昵称，避免多次运行互相占用。"""
     return f"{prefix}_{uuid.uuid4().hex[:8]}"
 
 
 def register(nickname: str) -> requests.Session:
+    """登录并返回带 Cookie 的会话；失败直接抛断言，终止该用例。"""
     session = requests.Session()
     resp = session.post(
         BASE + "/login",
@@ -53,10 +55,12 @@ def register(nickname: str) -> requests.Session:
 
 
 def cookie_of(session: requests.Session) -> dict:
+    """取出登录 Cookie，供并发线程直接携带（requests.Session 本身非线程安全）。"""
     return {"chat_token": session.cookies.get("chat_token")}
 
 
 def wait_until(fn, timeout=20, interval=0.2):
+    """轮询等待条件成立，用于等待后台归档完成；超时返回 None。"""
     deadline = time.time() + timeout
     while time.time() < deadline:
         value = fn()
@@ -67,6 +71,7 @@ def wait_until(fn, timeout=20, interval=0.2):
 
 
 def record(code, name, passed, detail):
+    """记录一条验收结果并即时打印，最后统一汇总。"""
     RESULTS.append({"code": code, "name": name, "pass": bool(passed), "detail": detail})
     flag = "PASS" if passed else "FAIL"
     print(f"[{flag}] {code} {name}: {detail}")
@@ -384,6 +389,7 @@ def test_rebuild_and_reconcile():
 # 启动 / 汇总
 # ---------------------------------------------------------------------------
 def main():
+    """启动测试服务器与后台 Worker，依次执行全部验收用例并汇总。"""
     if not ping_mysql():
         print("MySQL 连接失败：请先执行 sql/init.sql 并确认 .env 中的账号口令。")
         return 2
@@ -393,6 +399,7 @@ def main():
         print(f"Redis 连接失败：{exc}")
         return 2
 
+    # 用 5001 端口另起测试服务，避免占用正在运行的 5000 开发服务
     app = create_app()
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
     server = make_server(HOST, PORT, app, threaded=True)

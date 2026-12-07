@@ -29,7 +29,10 @@ def get_redis() -> redis_lib.Redis:
 
 @contextmanager
 def db_cursor():
-    """每次请求创建连接，事务边界在服务层内。"""
+    """每次请求创建连接，事务边界在服务层内。
+
+    正常退出自动 commit，异常自动 rollback，最后一定关闭连接。
+    """
     conn = pymysql.connect(
         host=Config.MYSQL_HOST,
         port=Config.MYSQL_PORT,
@@ -55,6 +58,7 @@ def db_cursor():
 
 
 def ping_mysql() -> bool:
+    """轻量连通性检测，供状态面板与降级判断使用。"""
     try:
         with db_cursor() as cur:
             cur.execute("SELECT 1 AS ok")

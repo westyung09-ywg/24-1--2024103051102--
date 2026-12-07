@@ -26,12 +26,14 @@
   const statMysql = document.getElementById("stat-mysql");
   const refreshStatsBtn = document.getElementById("refresh-stats");
 
+  // seen 按 seq 去重；oldestSeq 作为向前翻页游标，newestSeq 用于轮询增量
   const seen = new Set();
   let oldestSeq = null;
   let newestSeq = 0;
   let loadingOlder = false;
   let noMoreHistory = false;
   let sending = false;
+  // 只有真实用户活动才置 true，心跳据此续期会话，避免空转轮询保活
   let activityPending = false;
 
   /* ------------------------------ 工具 ------------------------------ */
@@ -73,6 +75,7 @@
   async function getJSON(url) {
     const res = await fetch(url, { headers: { Accept: "application/json" } });
     if (res.status === 401) {
+      // 会话过期统一跳登录页，避免每个接口各自处理
       window.location.href = "/login";
       return null;
     }
@@ -81,6 +84,7 @@
 
   /* ------------------------------ 渲染消息 ------------------------------ */
   function buildMessage(msg) {
+    // 轮询与发送响应可能拿到同一条消息，用 seq 去重
     if (seen.has(msg.seq)) return null;
     seen.add(msg.seq);
 
@@ -102,6 +106,7 @@
 
     const bubble = document.createElement("div");
     bubble.className = "bubble";
+    // 用 textContent 而不是 innerHTML，天然避免消息内容里的 HTML 被解析（XSS）
     bubble.textContent = msg.content;
 
     wrap.appendChild(meta);
@@ -129,6 +134,7 @@
     if (!data) return;
     if (data.degraded) showBanner();
 
+    // 热窗口按新->旧存储，首屏渲染前翻转成旧->新
     const messages = (data.messages || []).slice().sort(function (a, b) { return a.seq - b.seq; });
     messages.forEach(function (msg) { appendMessage(msg, false); });
     toggleEmpty();
@@ -136,15 +142,18 @@
   }
 
   async function pollNewMessages() {
+    // 页面在后台时不轮询，减少无意义请求；回到前台由 visibilitychange 触发
     if (document.hidden) return;
     try {
       const data = await getJSON("/api/messages?limit=20");
       if (!data || !data.ok) return;
       if (data.degraded) showBanner();
+      // 只追加比当前最新序号更大的消息，防止重复渲染
       const fresh = (data.messages || [])
         .filter(function (msg) { return msg.seq > newestSeq; })
         .sort(function (a, b) { return a.seq - b.seq; });
       if (!fresh.length) return;
+      // 用户原本就在底部时才自动滚到底，避免打断向上翻看历史
       const stick = isNearBottom();
       fresh.forEach(function (msg) { appendMessage(msg, false); });
       if (stick) scrollToBottom(true);
@@ -173,6 +182,7 @@
       }
 
       const rows = (data.messages || []).sort(function (a, b) { return a.seq - b.seq; });
+      // 记录插入前的高度，插入后补偿 scrollTop，保持用户当前阅读位置不跳动
       const beforeHeight = scrollEl.scrollHeight;
       const beforeTop = scrollEl.scrollTop;
 
@@ -230,6 +240,7 @@
       const data = await res.json().catch(function () { return { ok: false, error: "响应解析失败" }; });
 
       if (res.status === 429) {
+        // 服务端 120 秒同内容限流，直接展示剩余等待时间
         toast(data.error || "发送过于频繁，请稍后再试", "warn");
         return;
       }
@@ -290,6 +301,7 @@
   }
 
   async function heartbeat() {
+    // 没有真实活动就不续期，30 分钟无操作会自然退出
     if (document.hidden || !activityPending) return;
     activityPending = false;
     try {
@@ -341,6 +353,7 @@
     refreshStats();
   });
 
+  // 轮询间隔：消息 3s、在线 10s、状态 15s、心跳 25s
   setInterval(pollNewMessages, 3000);
   setInterval(refreshOnline, 10000);
   setInterval(refreshStats, 15000);

@@ -5,6 +5,7 @@ from ..extensions import db_cursor
 
 
 def row_to_message(row) -> dict:
+    """把数据库行转换成 Redis 热窗口同构的消息字典，前端无需区分数据来源。"""
     return {
         "seq": int(row["seq"]),
         "id": row["idem_key"],
@@ -36,12 +37,14 @@ def ensure_account(nickname: str) -> None:
 
 
 def account_exists(nickname: str) -> bool:
+    """判断账号是否已存在（排查 Redis 与 MySQL 昵称不一致时使用）。"""
     with db_cursor() as cur:
         cur.execute("SELECT 1 FROM accounts WHERE nickname = %s LIMIT 1", (nickname,))
         return cur.fetchone() is not None
 
 
 def list_nicknames():
+    """按注册顺序取出全部昵称，用于重建 Redis 昵称集合。"""
     with db_cursor() as cur:
         cur.execute("SELECT nickname FROM accounts ORDER BY id")
         return [row["nickname"] for row in cur.fetchall()]
@@ -51,6 +54,7 @@ def list_nicknames():
 # 审计
 # ---------------------------------------------------------------------------
 def insert_audit(nickname: str, action: str, ip: str) -> None:
+    """写一条登录 / 登出审计；调用方负责在失败时降级，不阻断主流程。"""
     with db_cursor() as cur:
         cur.execute(
             "INSERT INTO audit_logs (nickname, action, ip) VALUES (%s, %s, %s)",
@@ -97,6 +101,7 @@ def insert_messages(messages) -> int:
 
 
 def latest_messages(limit: int):
+    """按序号倒序取最近 limit 条，用于热窗口未命中时的回源。"""
     with db_cursor() as cur:
         cur.execute(
             "SELECT idem_key, seq, nickname, content, sent_at FROM messages "
@@ -120,18 +125,21 @@ def history_before(before_seq, limit: int):
 
 
 def max_seq() -> int:
+    """当前最大消息序号；Redis 被清空时用它重新初始化序号。"""
     with db_cursor() as cur:
         cur.execute("SELECT COALESCE(MAX(seq), 0) AS m FROM messages")
         return int(cur.fetchone()["m"])
 
 
 def count_messages() -> int:
+    """消息总数，用于重建对账与验收。"""
     with db_cursor() as cur:
         cur.execute("SELECT COUNT(*) AS c FROM messages")
         return int(cur.fetchone()["c"])
 
 
 def existing_seqs(seqs) -> set:
+    """查询给定序号中哪些已经落库；占位符按数量动态拼接，值仍然参数化。"""
     seqs = [int(s) for s in seqs]
     if not seqs:
         return set()
@@ -142,18 +150,21 @@ def existing_seqs(seqs) -> set:
 
 
 def message_exists(idem_key: str) -> bool:
+    """按幂等键判断消息是否已归档，用于验证中断恢复。"""
     with db_cursor() as cur:
         cur.execute("SELECT 1 FROM messages WHERE idem_key = %s LIMIT 1", (idem_key,))
         return cur.fetchone() is not None
 
 
 def seqs_by_nickname(nickname: str):
+    """取某昵称的全部消息序号（升序），用于分页不重不漏校验。"""
     with db_cursor() as cur:
         cur.execute("SELECT seq FROM messages WHERE nickname = %s ORDER BY seq", (nickname,))
         return [int(row["seq"]) for row in cur.fetchall()]
 
 
 def count_by_nickname(nickname: str) -> int:
+    """某昵称已归档的消息数，验收脚本轮询归档进度时使用。"""
     with db_cursor() as cur:
         cur.execute("SELECT COUNT(*) AS c FROM messages WHERE nickname = %s", (nickname,))
         return int(cur.fetchone()["c"])
@@ -171,12 +182,14 @@ def max_archive_lag_ms(nickname: str) -> int:
 
 
 def account_count(nickname: str) -> int:
+    """某昵称的账号行数，用于验证并发登录只落库一次。"""
     with db_cursor() as cur:
         cur.execute("SELECT COUNT(*) AS c FROM accounts WHERE nickname = %s", (nickname,))
         return int(cur.fetchone()["c"])
 
 
 def latest_200_seqs():
+    """最近 200 条消息的序号集合，用于与 Redis 热窗口对账。"""
     with db_cursor() as cur:
         cur.execute("SELECT seq FROM messages ORDER BY seq DESC LIMIT 200")
         return {int(row["seq"]) for row in cur.fetchall()}
