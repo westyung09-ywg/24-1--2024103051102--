@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# 环境与敏感信息
+.env
+.env.local
+*.pem
+
+# 运行产物
+*.log
+logs/
+*.rdb
+*.aof
+dump.rdb
+data/
+exports/
+
+# 本地工具（便携版 Redis 等，不进仓库）
+.tools/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# 上传的原始资料
+.uploads/
