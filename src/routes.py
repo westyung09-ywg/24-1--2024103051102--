@@ -28,28 +28,34 @@ COOKIE_NAME = "chat_token"
 
 
 def _client_ip() -> str:
-    """取真实客户端 IP：优先使用反向代理写入的 X-Forwarded-For 第一个地址。"""
-    forwarded = request.headers.get("X-Forwarded-For", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.remote_addr or ""
+    """优先取反向代理写入的 X-Forwarded-For 第一个地址。"""
+    forwarded = request.headers.get("X-Forwarded-For")
+    return forwarded.split(",")[0].strip() if forwarded else request.remote_addr or ""
+
+
+def _token():
+    """读取当前请求携带的登录令牌。"""
+    return request.cookies.get(COOKIE_NAME)
+
+
+def _touch_activity() -> None:
+    """真实操作统一续期会话并刷新在线时间，避免各接口重复两行代码。"""
+    auth_service.refresh_session(g.token)
+    presence_service.touch(g.nickname)
 
 
 def login_required(view):
-    """登录校验装饰器：页面请求跳登录页，API 请求返回 401。
-
-    这里只校验、不续期，避免前端 3 秒轮询把 30 分钟会话无限延长。
-    """
+    """登录校验：页面跳登录页，API 返回 401；校验本身不续期。"""
 
     @wraps(view)
     def wrapped(*args, **kwargs):
-        token = request.cookies.get(COOKIE_NAME)
+        token = _token()
         nickname = auth_service.current_nickname(token)
         if not nickname:
             if request.path.startswith("/api/"):
                 return jsonify({"ok": False, "error": "未登录或会话已过期"}), 401
             return redirect(url_for("main.login_page"))
-        # 将登录态放进 Flask 的请求上下文，供后续视图直接使用
+        # 登录态放进请求上下文，后续视图直接使用
         g.nickname = nickname
         g.token = token
         return view(*args, **kwargs)
@@ -62,18 +68,16 @@ def login_required(view):
 # ---------------------------------------------------------------------------
 @bp.get("/")
 def index():
-    """根路径按登录态分流：已登录进聊天室，否则去登录页。"""
-    token = request.cookies.get(COOKIE_NAME)
-    if auth_service.current_nickname(token):
+    """已登录进聊天室，否则去登录页。"""
+    if auth_service.current_nickname(_token()):
         return redirect(url_for("main.chat"))
     return redirect(url_for("main.login_page"))
 
 
 @bp.get("/login")
 def login_page():
-    """登录页；已有有效令牌时不再重复登录。"""
-    token = request.cookies.get(COOKIE_NAME)
-    if auth_service.current_nickname(token):
+    """登录页；已有有效令牌时直接进入聊天室。"""
+    if auth_service.current_nickname(_token()):
         return redirect(url_for("main.chat"))
     return render_template("login.html")
 
@@ -106,15 +110,13 @@ def login():
 @bp.get("/chat")
 @login_required
 def chat():
-    """聊天室页面：进入页面本身算一次真实操作，续期会话并刷新在线时间。"""
-    auth_service.refresh_session(g.token)
-    presence_service.touch(g.nickname)
+    """聊天室页面：进入页面算一次真实操作。"""
+    _touch_activity()
     return render_template(
         "chat.html",
         nickname=g.nickname,
         degraded=system_service.is_degraded(),
         max_length=Config.MAX_MESSAGE_LENGTH,
-        first_screen=Config.FIRST_SCREEN_SIZE,
     )
 
 
@@ -134,10 +136,9 @@ def logout():
 @bp.get("/api/messages")
 @login_required
 def api_messages():
-    """读最近消息：优先 Redis 热窗口，limit 限制在 1-50，防止一次拉取过多。"""
-    try:
-        limit = int(request.args.get("limit", Config.FIRST_SCREEN_SIZE))
-    except ValueError:
+    """读最近消息，limit 限制在 1-50。"""
+    limit = request.args.get("limit", type=int)
+    if limit is None:
         limit = Config.FIRST_SCREEN_SIZE
     limit = max(1, min(limit, 50))
     messages = chat_service.get_hot_messages(limit)
@@ -165,9 +166,8 @@ def api_send_message():
         # 内容为空或超过 500 字
         return jsonify({"ok": False, "error": str(exc)}), 400
 
-    # 发送属于真实操作，续期会话并刷新在线活跃时间
-    auth_service.refresh_session(g.token)
-    presence_service.touch(g.nickname)
+    # 发送属于真实操作
+    _touch_activity()
     return jsonify({"ok": True, "message": message, "degraded": system_service.is_degraded()})
 
 
@@ -191,8 +191,7 @@ def api_history():
         return jsonify({"ok": False, "error": "历史消息暂不可用（MySQL 未连接）"}), 503
 
     # 翻页是用户主动操作，续期会话
-    auth_service.refresh_session(g.token)
-    presence_service.touch(g.nickname)
+    _touch_activity()
     return jsonify({"ok": True, **data})
 
 
@@ -207,9 +206,8 @@ def api_online():
 @bp.post("/api/heartbeat")
 @login_required
 def api_heartbeat():
-    """仅在用户有真实操作时由前端调用：续期会话并刷新在线活跃时间。"""
-    auth_service.refresh_session(g.token)
-    presence_service.touch(g.nickname)
+    """用户有真实操作时前端才调用：续期会话并刷新在线时间。"""
+    _touch_activity()
     return jsonify({"ok": True, "count": presence_service.online_count()})
 
 

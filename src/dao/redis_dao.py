@@ -2,6 +2,7 @@
 
 key 清单见 docs/数据架构.md，与指导书 5.2 的六类 key 一一对应。
 """
+import hashlib
 import json
 import time
 
@@ -188,8 +189,6 @@ def current_seq() -> int:
 # ---------------------------------------------------------------------------
 def rate_key(nickname: str, content: str) -> str:
     """限流 key = 昵称 + 内容 SHA1 前 20 位，避免长内容撑大 key 名。"""
-    import hashlib
-
     digest = hashlib.sha1(content.encode("utf-8")).hexdigest()[:20]
     return f"{K_RATE}{nickname}:{digest}"
 
