@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>登录 · 内部聊天室</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="login-body">
+  <main class="login-wrap">
+    <section class="login-card">
+      <div class="brand-mark">RC</div>
+      <h1>内部聊天室</h1>
+      <p class="subtitle">Redis 实时层 · MySQL 持久层</p>
+
+      {% if error %}
+      <div class="alert" role="alert">{{ error }}</div>
+      {% endif %}
+
+      <form method="post" action="{{ url_for('main.login') }}" class="login-form">
+        <label for="nickname">昵称</label>
+        <input id="nickname" name="nickname" type="text" maxlength="32"
+               value="{{ nickname or '' }}" placeholder="1-32 个字符，重复昵称无法进入"
+               autocomplete="off" autofocus>
+        <button type="submit" class="btn-primary">进入聊天室</button>
+      </form>
+
+      <ul class="login-hint">
+        <li>昵称由 Redis 集合原子占用，MySQL 唯一索引最终裁决</li>
+        <li>30 分钟无操作自动退出</li>
+        <li>最近 200 条消息驻留内存，更早消息从 MySQL 翻查</li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>

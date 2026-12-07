@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>内部聊天室</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="chat-body">
+<div class="app-shell" id="chat-root" data-nickname="{{ nickname }}" data-max-length="{{ max_length }}">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark small">RC</div>
+      <div>
+        <h1>内部聊天室</h1>
+        <span class="brand-sub">Redis 热区 + MySQL 冷区</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span class="online-pill"><span class="dot"></span><span id="online-count">0</span> 人在线</span>
+      <span class="user-chip">{{ nickname }}</span>
+      <form method="post" action="{{ url_for('main.logout') }}">
+        <button class="btn-ghost" type="submit">退出</button>
+      </form>
+    </div>
+  </header>
+
+  <div id="degraded-banner" class="degraded-banner{% if not degraded %} hidden{% endif %}">
+    MySQL 暂不可用：消息已进入 Redis 归档队列，数据库恢复后自动补写；历史消息暂时无法翻查。
+  </div>
+
+  <div class="layout">
+    <section class="chat-panel">
+      <div class="chat-head">
+        <div>
+          <h2># 大厅</h2>
+          <p>最近 200 条驻留热窗口，更早消息回源 MySQL</p>
+        </div>
+        <button id="load-older" class="btn-ghost">加载更早消息</button>
+      </div>
+
+      <div class="message-scroll" id="message-scroll">
+        <div class="empty-state" id="empty-state">还没有消息，说点什么吧。</div>
+        <div class="message-list" id="message-list"></div>
+      </div>
+
+      <div class="composer">
+        <textarea id="message-input" rows="2" maxlength="{{ max_length }}"
+                  placeholder="输入消息，Enter 发送，Shift+Enter 换行"></textarea>
+        <div class="composer-bar">
+          <span class="counter" id="char-counter">0 / {{ max_length }}</span>
+          <button id="send-btn" class="btn-primary">发送</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="side-panel">
+      <div class="side-card">
+        <h3>在线成员 <span class="badge" id="online-badge">0</span></h3>
+        <ul id="online-list" class="online-list">
+          <li class="muted">加载中…</li>
+        </ul>
+      </div>
+
+      <div class="side-card">
+        <h3>运行状态</h3>
+        <dl class="stats">
+          <div><dt>热窗口长度</dt><dd id="stat-hot">-</dd></div>
+          <div><dt>待归档</dt><dd id="stat-queue">-</dd></div>
+          <div><dt>Redis keys</dt><dd id="stat-keys">-</dd></div>
+          <div><dt>MySQL</dt><dd id="stat-mysql">-</dd></div>
+        </dl>
+        <button id="refresh-stats" class="btn-ghost full">刷新状态</button>
+      </div>
+
+      <div class="side-card tip-card">
+        <h3>架构提示</h3>
+        <p>消息先写 Redis 热窗口并返回成功，后台 Worker 幂等归档到 MySQL；Redis 被清空后可用脚本从 MySQL 重建。</p>
+      </div>
+    </aside>
+  </div>
+
+  <div class="toast-stack" id="toast-stack"></div>
+</div>
+<script src="{{ url_for('static', filename='chat.js') }}"></script>
+</body>
+</html>
