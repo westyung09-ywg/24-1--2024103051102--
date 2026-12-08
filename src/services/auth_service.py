@@ -3,7 +3,6 @@ import secrets
 
 import pymysql
 
-from ..config import Config
 from ..dao import mysql_dao, redis_dao
 
 MAX_NICKNAME_LENGTH = 32
@@ -71,11 +70,6 @@ def _audit(nickname: str, action: str, ip: str) -> None:
     except Exception:
         # 审计失败不应阻断聊天主链路
         redis_dao.mark_degraded()
-
-
-def session_ttl() -> int:
-    """会话过期秒数（配置项透出）。"""
-    return Config.SESSION_TTL_SECONDS
 
 
 def current_nickname(token: str):

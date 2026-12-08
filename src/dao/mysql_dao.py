@@ -36,13 +36,6 @@ def ensure_account(nickname: str) -> None:
         )
 
 
-def account_exists(nickname: str) -> bool:
-    """判断账号是否已存在（排查 Redis 与 MySQL 昵称不一致时使用）。"""
-    with db_cursor() as cur:
-        cur.execute("SELECT 1 FROM accounts WHERE nickname = %s LIMIT 1", (nickname,))
-        return cur.fetchone() is not None
-
-
 def list_nicknames():
     """按注册顺序取出全部昵称，用于重建 Redis 昵称集合。"""
     with db_cursor() as cur:
@@ -65,20 +58,11 @@ def insert_audit(nickname: str, action: str, ip: str) -> None:
 # ---------------------------------------------------------------------------
 # 消息
 # ---------------------------------------------------------------------------
-def insert_message(msg: dict) -> int:
-    """幂等落库：同一 idem_key / seq 重复归档时被唯一索引丢弃，返回 0。"""
-    sent_at = datetime.fromtimestamp(int(msg["ts"]) / 1000)
-    with db_cursor() as cur:
-        cur.execute(
-            "INSERT IGNORE INTO messages (idem_key, seq, nickname, content, sent_at) "
-            "VALUES (%s, %s, %s, %s, %s)",
-            (msg["id"], int(msg["seq"]), msg["nick"], msg["content"], sent_at),
-        )
-        return cur.rowcount
-
-
 def insert_messages(messages) -> int:
-    """批量幂等落库，减少归档 Worker 的连接与事务开销。"""
+    """批量幂等落库：一条多值 INSERT 写完一批，避免逐条往返数据库。
+
+    重复的 idem_key / seq 由唯一索引忽略，因此 Worker 重试不会产生重复消息。
+    """
     rows = [
         (
             msg["id"],
@@ -91,11 +75,15 @@ def insert_messages(messages) -> int:
     ]
     if not rows:
         return 0
+
+    # 按行数拼接占位符，值仍全部参数化，不拼接用户内容
+    placeholders = ",".join(["(%s, %s, %s, %s, %s)"] * len(rows))
+    values = [value for row in rows for value in row]
     with db_cursor() as cur:
-        affected = cur.executemany(
+        affected = cur.execute(
             "INSERT IGNORE INTO messages (idem_key, seq, nickname, content, sent_at) "
-            "VALUES (%s, %s, %s, %s, %s)",
-            rows,
+            f"VALUES {placeholders}",
+            values,
         )
         return int(affected or 0)
 

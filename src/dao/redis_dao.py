@@ -220,16 +220,20 @@ def send_message(nickname: str, content: str, idem: str):
 # ---------------------------------------------------------------------------
 # 热窗口
 # ---------------------------------------------------------------------------
-def hot_messages(limit: int):
-    """取热窗口前 limit 条；解析失败的脏数据跳过，不影响整页展示。"""
-    items = get_redis().lrange(K_HOT, 0, max(limit, 0) - 1)
+def _load_messages(raws):
+    """把队列 / 列表中的 JSON 字符串解析成消息字典，跳过脏数据。"""
     result = []
-    for raw in items:
+    for raw in raws:
         try:
             result.append(json.loads(raw))
         except (ValueError, TypeError):
             continue
     return result
+
+
+def hot_messages(limit: int):
+    """取热窗口前 limit 条；解析失败的脏数据跳过，不影响整页展示。"""
+    return _load_messages(get_redis().lrange(K_HOT, 0, max(limit, 0) - 1))
 
 
 def hot_length() -> int:
@@ -295,9 +299,12 @@ def online_snapshot(timeout: int = None):
         else:
             stale.append(nick)
     # 读时清理，保证即使后台清理线程没跑到，列表也不会长期出现幽灵成员
-    for nick in stale:
-        r.srem(K_ONLINE, nick)
-        r.hdel(K_ACTIVE, nick)
+    if stale:
+        pipe = r.pipeline()
+        for nick in stale:
+            pipe.srem(K_ONLINE, nick)
+            pipe.hdel(K_ACTIVE, nick)
+        pipe.execute()
     return sorted(valid)
 
 
@@ -377,14 +384,9 @@ def queue_length() -> int:
 def pending_messages() -> list:
     """队列中尚未落库的消息（用于对账时剔除）。"""
     r = get_redis()
-    raws = r.lrange(K_ARCHIVE_QUEUE, 0, -1) + r.lrange(K_ARCHIVE_PROCESSING, 0, -1)
-    result = []
-    for raw in raws:
-        try:
-            result.append(json.loads(raw))
-        except (ValueError, TypeError):
-            continue
-    return result
+    return _load_messages(
+        r.lrange(K_ARCHIVE_QUEUE, 0, -1) + r.lrange(K_ARCHIVE_PROCESSING, 0, -1)
+    )
 
 
 # ---------------------------------------------------------------------------
