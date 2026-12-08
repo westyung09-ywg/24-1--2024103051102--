@@ -35,6 +35,8 @@
   let sending = false;
   // 只有真实用户活动才置 true，心跳据此续期会话，避免空转轮询保活
   let activityPending = false;
+  // 在线成员签名：列表没变化时不重建 DOM
+  let onlineSignature = null;
 
   /* ------------------------------ 工具 ------------------------------ */
   function toast(message, type) {
@@ -270,6 +272,11 @@
       if (!data || !data.ok) return;
       onlineCountEl.textContent = data.count;
       onlineBadgeEl.textContent = data.count;
+
+      // 成员列表没变化时直接返回，减少 10 秒轮询造成的列表闪烁
+      const signature = data.users.join("|");
+      if (signature === onlineSignature) return;
+      onlineSignature = signature;
 
       onlineListEl.innerHTML = "";
       if (!data.users.length) {

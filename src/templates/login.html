@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body class="login-body">
+  <!-- 登录卡片：昵称即身份，重复昵称会被 Redis 原子占位或 MySQL 唯一索引拒绝 -->
   <main class="login-wrap">
     <section class="login-card">
       <div class="brand-mark">RC</div>

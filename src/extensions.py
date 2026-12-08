@@ -7,6 +7,7 @@ from pymysql.cursors import DictCursor
 
 from .config import Config
 
+# 进程级单例：整个应用共用一个 Redis 客户端，避免每次请求重复建连
 _redis_client = None
 
 
@@ -18,8 +19,10 @@ def get_redis() -> redis_lib.Redis:
             host=Config.REDIS_HOST,
             port=Config.REDIS_PORT,
             db=Config.REDIS_DB,
+            # 让读出的值直接是 str，省去业务代码逐处 decode
             decode_responses=True,
             max_connections=64,
+            # 超时统一 3 秒：Redis 异常时快速失败，不拖住请求线程
             socket_timeout=3,
             socket_connect_timeout=3,
         )
@@ -41,6 +44,7 @@ def db_cursor():
         database=Config.MYSQL_DATABASE,
         charset=Config.MYSQL_CHARSET,
         cursorclass=DictCursor,
+        # 关闭自动提交，由下面的上下文管理器统一 commit / rollback
         autocommit=False,
         connect_timeout=3,
         read_timeout=10,
