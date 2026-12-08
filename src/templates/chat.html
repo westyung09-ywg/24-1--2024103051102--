@@ -9,6 +9,7 @@
 <body class="chat-body">
 <div class="app-shell" id="chat-root" data-nickname="{{ nickname }}" data-max-length="{{ max_length }}">
 
+  <!-- 顶部栏：在线人数、当前用户与退出入口 -->
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark small">RC</div>
@@ -26,10 +27,12 @@
     </div>
   </header>
 
+  <!-- MySQL 降级提示：消息仍写入 Redis 归档队列，恢复后自动补写 -->
   <div id="degraded-banner" class="degraded-banner{% if not degraded %} hidden{% endif %}">
     MySQL 暂不可用：消息已进入 Redis 归档队列，数据库恢复后自动补写；历史消息暂时无法翻查。
   </div>
 
+  <!-- 主体布局：左侧聊天区（热窗口 + 历史翻页），右侧在线成员与运行状态 -->
   <div class="layout">
     <section class="chat-panel">
       <div class="chat-head">
